@@ -1,8 +1,8 @@
 // Minimal service worker: cache the app shell (same-origin static
 // files) so the installed app opens instantly and can be viewed
 // offline. Cross-origin requests (Google sign-in, Google Drive) are
-// never intercepted or cached — data always comes fresh from Drive.
-const CACHE = "pea-shell-v3";
+// never intercepted or cached - data always comes fresh from Drive.
+const CACHE = "pea-shell-v20";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
