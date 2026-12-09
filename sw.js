@@ -2,7 +2,7 @@
 // files) so the installed app opens instantly and can be viewed
 // offline. Cross-origin requests (Google sign-in, Google Drive) are
 // never intercepted or cached - data always comes fresh from Drive.
-const CACHE = "pea-shell-v24";
+const CACHE = "pea-shell-v25";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
