@@ -18,8 +18,8 @@
 // worker takes over. Without that, going offline right after an
 // update could leave new HTML pointing at a bundle that was never
 // cached, with the old cache already deleted (1.46 review).
-const CACHE = "pea-shell-1.48.0";
-const PRECACHE_ASSETS = ["./assets/index-41bknwmq.css","./assets/index-g42x69tb.js"];
+const CACHE = "pea-shell-1.49.0";
+const PRECACHE_ASSETS = ["./assets/index-3ncygc50.js","./assets/index-41bknwmq.css"];
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", ...PRECACHE_ASSETS];
 
 self.addEventListener("install", (event) => {
