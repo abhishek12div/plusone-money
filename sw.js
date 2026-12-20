@@ -1,4 +1,4 @@
-// Service worker (v1.48): the installed app must update itself
+// Service worker (v1.51): the installed app must update itself
 // without an uninstall. Two rules make that happen:
 //   1. Navigations / the HTML shell are NETWORK-FIRST, so a new
 //      release's index.html (which points at new hashed assets)
@@ -18,8 +18,8 @@
 // worker takes over. Without that, going offline right after an
 // update could leave new HTML pointing at a bundle that was never
 // cached, with the old cache already deleted (1.46 review).
-const CACHE = "pea-shell-1.49.0";
-const PRECACHE_ASSETS = ["./assets/index-3ncygc50.js","./assets/index-41bknwmq.css"];
+const CACHE = "pea-shell-1.51.0";
+const PRECACHE_ASSETS = ["./assets/index-9apntvpn.js","./assets/index-bban6z4p.css"];
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", ...PRECACHE_ASSETS];
 
 self.addEventListener("install", (event) => {
@@ -55,8 +55,12 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.origin !== self.location.origin) {
-    return; // never touch Google traffic
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.pathname.endsWith("/picker-config.json")
+  ) {
+    return; // never touch Google traffic or cache partner-join setup
   }
 
   const isHtml =
