@@ -1,4 +1,4 @@
-// Service worker (v1.43): the installed app must update itself
+// Service worker (v1.46): the installed app must update itself
 // without an uninstall. Two rules make that happen:
 //   1. Navigations / the HTML shell are NETWORK-FIRST, so a new
 //      release's index.html (which points at new hashed assets)
@@ -12,8 +12,15 @@
 // every release, so a cached copy can never be stale.
 // Cross-origin requests (Google sign-in, Google Drive) are never
 // intercepted or cached - data always comes fresh from Drive.
-const CACHE = "pea-shell-v44";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest"];
+// build.mjs stamps both lines below in dist/sw.js: the cache name
+// from the release version, and the hashed JS/CSS asset list, so
+// install precaches the WHOLE shell (HTML + bundle) before the new
+// worker takes over. Without that, going offline right after an
+// update could leave new HTML pointing at a bundle that was never
+// cached, with the old cache already deleted (1.46 review).
+const CACHE = "pea-shell-1.46.0";
+const PRECACHE_ASSETS = ["./assets/index-41bknwmq.css","./assets/index-qsd621h4.js"];
+const SHELL = ["./", "./index.html", "./manifest.webmanifest", ...PRECACHE_ASSETS];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -22,7 +29,9 @@ self.addEventListener("install", (event) => {
       // cache:"reload" bypasses the HTTP cache so the shell we
       // precache is the new release, not a stale copy.
       .then((cache) =>
-        cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))),
+        cache.addAll(
+          [...new Set(SHELL)].map((url) => new Request(url, { cache: "reload" })),
+        ),
       )
       .then(() => self.skipWaiting()),
   );
@@ -50,38 +59,55 @@ self.addEventListener("fetch", (event) => {
     return; // never touch Google traffic
   }
 
-  const isShell =
+  const isHtml =
     event.request.mode === "navigate" ||
     url.pathname.endsWith("/") ||
-    url.pathname.endsWith("/index.html") ||
-    url.pathname.endsWith("/manifest.webmanifest");
+    url.pathname.endsWith("/index.html");
+  const isManifest = url.pathname.endsWith("/manifest.webmanifest");
 
-  if (isShell) {
+  if (isHtml || isManifest) {
     // Network-first: fresh shell whenever we are online, cached
-    // shell only when the network fails (offline viewing).
+    // shell only when the network fails (offline viewing). The
+    // manifest is cached under its OWN key - before 1.46 a manifest
+    // fetch overwrote the cached index.html with JSON, so the next
+    // offline open served the manifest as the page. A slow (not
+    // dead) network must not hang the open either: if the network
+    // has not answered in 3.5s and a cached shell exists, serve
+    // that and let the network copy refresh the cache behind it.
+    const cacheKey = isManifest ? "./manifest.webmanifest" : "./index.html";
+    const network = fetch(new Request(event.request, { cache: "reload" })).then(
+      (res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(cacheKey, copy));
+        }
+        return res;
+      },
+    );
+    const cached = () =>
+      caches
+        .match(cacheKey, { ignoreSearch: true })
+        .then((hit) => hit ?? caches.match(event.request, { ignoreSearch: true }));
     event.respondWith(
-      fetch(new Request(event.request, { cache: "reload" }))
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
-          }
-          return res;
-        })
-        .catch(() =>
-          caches
-            .match("./index.html", { ignoreSearch: true })
-            .then((hit) => hit ?? caches.match(event.request, { ignoreSearch: true })),
+      Promise.race([
+        network.catch(() => cached()),
+        new Promise((resolve) =>
+          setTimeout(() => resolve(cached().then((hit) => hit ?? network)), 3500),
         ),
+      ]),
     );
     return;
   }
 
-  // Hashed assets and icons: cache-first, refreshed in the
-  // background. A new release references new hashed URLs, so
-  // these can never shadow an update.
+  // Hashed assets (/assets/…-[hash].js|css) are immutable: a hit
+  // is final, no background refetch on every open. Icons keep
+  // their URL across releases, so those stay stale-while-
+  // revalidate. Neither can shadow an update: the HTML that
+  // references them is network-first above.
+  const immutable = url.pathname.includes("/assets/");
   event.respondWith(
     caches.match(event.request).then((hit) => {
+      if (hit && immutable) return hit;
       const network = fetch(event.request)
         .then((res) => {
           if (res.ok) {
